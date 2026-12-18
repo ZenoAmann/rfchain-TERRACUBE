@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+
+# measurement data
+*.csv
+*.xlsx
+live_*.png
+
+# except the Excel template used by the GUI export
+!RF_chain_Yfactor.xlsx

@@ -1,0 +1,17 @@
+name: rfchain
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pyside6
+  - pyqtgraph
+  - numpy
+  - openpyxl
+  - pyvisa
+  - pyvisa-py
+  - psutil
+  - zeroconf
+  - pyserial
+  - pip
+  - pip:
+      - pythonnet          # ACE remote control (VCO tab)

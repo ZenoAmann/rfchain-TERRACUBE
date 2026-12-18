@@ -1,0 +1,146 @@
+# RF chain Y-factor bench
+
+Python/Qt lab software to characterise a heterodyne receiver chain (noise temperature by the
+Y-factor method) and its local oscillator, developed for the TERACUBE receiver test bench
+(LIRA / Observatoire de Paris).
+
+One program drives the whole bench:
+
+| Instrument | Role | Link |
+|---|---|---|
+| Keysight/Agilent **N1912A** power meter | IF power measurement | USB or LAN (VISA) |
+| **Trinamic TMCM** stepper module + mirror | switches the receiver between the HOT and COLD loads | serial (TMCL) |
+| **ADF4371** synthesizer (EV-ADF4371SD2Z on SDP-S) | local oscillator, frequency sweeps | ACE remote control (IPC) |
+
+![GUI](docs/img/gui.png)
+*(add a screenshot as `docs/img/gui.png`)*
+
+---
+
+## Features
+
+**Acquisition tab**
+- Frequency sweep with N hot/cold repetitions per frequency, Y-factor, T_rx and NF computed live
+- Auto-run: the motor switches HOT/COLD by itself (±90°), with a settle time after each move
+- Live power monitor (rolling graph, zoomable, save as CSV + PNG)
+- Results plot (T_rx and Y vs frequency, mean ± std), CSV autosave, export to an Excel workbook with live formulas
+
+**Motor tab**
+- Connection to a Trinamic module (TMCL binary protocol), port / baudrate / address
+- Mechanics (steps per rev, gear ratio, HOT→COLD angle), speed and acceleration
+- Jog, move to HOT / COLD, "set here = HOT/COLD" (zero definition), STOP, position readback
+- Dedicated console and connection indicator
+
+**VCO tab**
+- ADF4371 output selection (RF8, RF16 ×2, RF32 ×4), RF8 power, RF enable, lock readback
+- P(f) sweep measured with the power meter, multiple runs overlaid
+- Path-loss correction: attenuator + cable loss file (frequency-dependent)
+- RF32: optional quadrupler filter/bias from the datasheet (Table 8)
+- Manual mode (you set the frequency in ACE, the GUI waits) or fully automatic through ACE
+
+**Status bar**: connection indicators for power meter, motor and VCO (grey = off, green = connected,
+orange = busy, red = error).
+
+**Demo mode**: every instrument has a simulated version, so the whole GUI can be tried without hardware.
+
+---
+
+## Installation (Windows)
+
+1. **Python environment**
+   ```powershell
+   conda env create -f environment.yml
+   conda activate rfchain
+   ```
+   (or `pip install -r requirements.txt` in any Python ≥ 3.10 environment)
+
+2. **VISA library** for the power meter: install **Keysight IO Libraries Suite** (only the IOLS,
+   Command Expert is not needed). Connection Expert should list the N1912A.
+
+3. **ACE** (Analog Devices) for the ADF4371 board, with the IPC server enabled:
+   `ACE > Settings > IPC Application Settings > Server enabled`, port **2357**.
+
+4. Start the program from the repository folder:
+   ```powershell
+   python rfchain_gui.py
+   ```
+   Keep all the `.py` files and `RF_chain_Yfactor.xlsx` in the same folder.
+
+---
+
+## Quick start
+
+### Power meter (Acquisition tab)
+- **USB**: Mode `USB / VISA string`, click **List VISA** (or paste the address from Connection Expert,
+  e.g. `USB0::0x2A8D::0x1302::MY45101252::0::INSTR`), Backend `default VISA`.
+- **LAN**: Mode `LAN (VXI-11)` with the meter IP, Backend `@py` if no VISA library is installed.
+- **Connect**, then **Zero sensor** (no RF on the sensor).
+- *Sensor cal factor*: use the frequency **at the sensor** (the IF for a heterodyne chain).
+
+### Motor (Motor tab)
+1. Driver `Trinamic TMCL`, **Refresh ports**, choose the COM port, baudrate 9600, address 1, **Connect**.
+2. **Jog** until the mirror looks at the HOT load, then **Set here = HOT**.
+3. **Move → COLD** to check the angle (default +90°).
+
+The module needs its **DC supply** (typically 24 V) for the power stage: on USB/communication power only,
+motion commands are refused (`TMCL error status 6`).
+
+### Y-factor sweep
+1. Define the sweep (start/stop/step or list), repetitions per frequency, readings per acquisition, T_hot / T_cold.
+2. **Start / reset sweep**, then **Acquire** (or Space). With the motor connected and *Auto-run* ticked,
+   the program runs all repetitions by itself and pauses at each new frequency (to set the source).
+3. **Export Excel…** writes every acquisition into a copy of `RF_chain_Yfactor.xlsx`
+   (formulas kept) plus a summary sheet per frequency.
+
+### VCO P(f) (VCO tab)
+1. Back-end `ACE remote`, host `localhost:2357`, **Connect** (ACE must be open with the board attached).
+2. Choose the output (default RF32, 16–32 GHz), the sweep range, readings per point and settle time.
+3. Fill the **path-loss correction** (attenuator + optional cable loss file: two columns `f ; loss`,
+   GHz or Hz, loss positive or S21 negative).
+4. **Start sweep**. Each run is a new coloured curve; data autosaved to `Pf_<date>.csv`.
+
+---
+
+## Files
+
+| File | Content |
+|---|---|
+| `rfchain_gui.py` | main window: Acquisition and Motor tabs, live monitor, status bar |
+| `vco_tab.py` | VCO tab (ADF4371 control, P(f) sweep, path-loss correction) |
+| `rfchain_core.py` | instruments without GUI: N1912A, demo meter, Y-factor maths, motor base class, CSV/Excel export |
+| `motor_driver.py` | Trinamic TMCL driver (absolute positions, move completion check, zero definition) |
+| `vco_driver.py` | ADF4371 back-ends: manual, demo, ACE remote control |
+| `n1912a_yfactor.py` | small command-line alternative (hot/cold Y-factor without GUI) |
+| `RF_chain_Yfactor.xlsx` | Excel template: dBm↔W, Y-factor, T_rx, NF |
+| `docs/` | measurement notes, ACE remote control details, troubleshooting |
+
+### Output files (written next to the scripts, not tracked by git)
+- `sweep_<date>.csv` — one line per hot/cold acquisition
+- `sweep_<date>.xlsx` — Excel export
+- `Pf_<date>.csv` — VCO P(f) points (meter power, path loss, corrected power, lock)
+- `live_<date>.csv/.png` — saved live monitor
+
+---
+
+## Formulas
+
+- P[W] = 10^((P[dBm] − 30)/10)
+- Y = P_hot / P_cold (linear)
+- T_rx = (T_hot − Y·T_cold) / (Y − 1)  — referred to the input of the chain
+- NF = 10·log10(1 + T_rx / 290 K)
+- VCO output power = P_meter + attenuator + cable loss(f)
+
+---
+
+## Documentation
+
+- [docs/measurement_notes.md](docs/measurement_notes.md) — lessons from the first measurements (sensor range, ripple, RF32)
+- [docs/ace_remote.md](docs/ace_remote.md) — how the ADF4371 is driven through ACE, parameter names
+- [docs/troubleshooting.md](docs/troubleshooting.md) — common errors and fixes
+
+---
+
+## Credits
+
+Developed by Zeno Amann (MSc CIMES, Sorbonne Université / ESPCI Paris) during the TERACUBE project at LIRA,
+Observatoire de Paris. The motor control builds on the TMCL scripts written by a previous intern.

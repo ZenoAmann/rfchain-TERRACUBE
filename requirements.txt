@@ -1,0 +1,8 @@
+pyside6
+pyqtgraph
+numpy
+openpyxl
+pyvisa
+pyvisa-py
+pyserial
+pythonnet
