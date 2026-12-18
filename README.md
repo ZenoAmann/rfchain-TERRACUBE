@@ -47,24 +47,16 @@ orange = busy, red = error).
 
 ## Installation (Windows)
 
-1. **Python environment**
-   ```powershell
-   conda env create -f environment.yml
-   conda activate rfchain
-   ```
-   (or `pip install -r requirements.txt` in any Python ≥ 3.10 environment)
+**First time? Follow the step-by-step guide: [docs/INSTALL.md](docs/INSTALL.md)** (no coding knowledge needed).
 
-2. **VISA library** for the power meter: install **Keysight IO Libraries Suite** (only the IOLS,
-   Command Expert is not needed). Connection Expert should list the N1912A.
+Short version:
+1. Install **Python 3.12** (python.org, tick *Add python.exe to PATH*).
+2. Double-click **`install.bat`** (creates `.venv` and installs the packages).
+3. Power meter: install **Keysight IO Libraries Suite**, reboot.
+4. VCO: install **Analog Devices ACE**, enable its IPC server (port 2357).
+5. Double-click **`start_gui.bat`**.
 
-3. **ACE** (Analog Devices) for the ADF4371 board, with the IPC server enabled:
-   `ACE > Settings > IPC Application Settings > Server enabled`, port **2357**.
-
-4. Start the program from the repository folder:
-   ```powershell
-   python rfchain_gui.py
-   ```
-   Keep all the `.py` files and `RF_chain_Yfactor.xlsx` in the same folder.
+Anaconda users: `conda env create -f environment.yml`, `conda activate rfchain`, `python rfchain_gui.py`.
 
 ---
 
@@ -112,7 +104,8 @@ motion commands are refused (`TMCL error status 6`).
 | `vco_driver.py` | ADF4371 back-ends: manual, demo, ACE remote control |
 | `n1912a_yfactor.py` | small command-line alternative (hot/cold Y-factor without GUI) |
 | `RF_chain_Yfactor.xlsx` | Excel template: dBm↔W, Y-factor, T_rx, NF |
-| `docs/` | measurement notes, ACE remote control details, troubleshooting |
+| `install.bat` / `start_gui.bat` | double-click installation / start (Windows) |
+| `docs/` | installation guide, measurement notes, ACE remote control details, troubleshooting |
 
 ### Output files (written next to the scripts, not tracked by git)
 - `sweep_<date>.csv` — one line per hot/cold acquisition
@@ -134,6 +127,7 @@ motion commands are refused (`TMCL error status 6`).
 
 ## Documentation
 
+- [docs/INSTALL.md](docs/INSTALL.md) — first-time installation, step by step
 - [docs/measurement_notes.md](docs/measurement_notes.md) — lessons from the first measurements (sensor range, ripple, RF32)
 - [docs/ace_remote.md](docs/ace_remote.md) — how the ADF4371 is driven through ACE, parameter names
 - [docs/troubleshooting.md](docs/troubleshooting.md) — common errors and fixes
