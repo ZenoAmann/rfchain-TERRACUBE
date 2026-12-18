@@ -4,5 +4,7 @@ numpy
 openpyxl
 pyvisa
 pyvisa-py
+pyusb             # USB search of pyvisa-py (@py backend); not needed with Keysight VISA
+libusb-package    # libusb DLL for pyusb on Windows
 pyserial
 pythonnet

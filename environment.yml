@@ -9,9 +9,11 @@ dependencies:
   - openpyxl
   - pyvisa
   - pyvisa-py
+  - pyusb
   - psutil
   - zeroconf
   - pyserial
   - pip
   - pip:
       - pythonnet          # ACE remote control (VCO tab)
+      - libusb-package     # libusb DLL for pyusb on Windows

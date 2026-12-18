@@ -141,7 +141,10 @@ class MotorSwitch:
         self.angle = 90.0           # deg, HOT -> COLD
         self._abort = False
 
-    def connect(self): return self.name
+    def connect(self, vmax=None, amax=None):
+        # applies the user's speed / acceleration right away (drivers call this after opening the link)
+        if vmax is not None and amax is not None: self.set_speed(vmax, amax)
+        return self.name
     def set_here(self, load): self.state = load          # declare current position (drivers may also reset the counter)
     def move_rel(self, deg): raise NotImplementedError   # must BLOCK until the move is finished
     def stop(self): self._abort = True

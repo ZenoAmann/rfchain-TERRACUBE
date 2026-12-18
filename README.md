@@ -89,7 +89,7 @@ motion commands are refused (`TMCL error status 6`).
 2. Choose the output (default RF32, 16–32 GHz), the sweep range, readings per point and settle time.
 3. Fill the **path-loss correction** (attenuator + optional cable loss file: two columns `f ; loss`,
    GHz or Hz, loss positive or S21 negative).
-4. **Start sweep**. Each run is a new coloured curve; data autosaved to `Pf_<date>.csv`.
+4. **Start sweep**. Each run is a new coloured curve; data autosaved to `last_Pf.csv` (overwritten by the next run); at the end you can save it under a new name.
 
 ---
 
@@ -108,10 +108,15 @@ motion commands are refused (`TMCL error status 6`).
 | `docs/` | installation guide, measurement notes, ACE remote control details, troubleshooting |
 
 ### Output files (written next to the scripts, not tracked by git)
-- `sweep_<date>.csv` — one line per hot/cold acquisition
-- `sweep_<date>.xlsx` — Excel export
-- `Pf_<date>.csv` — VCO P(f) points (meter power, path loss, corrected power, lock)
-- `live_<date>.csv/.png` — saved live monitor
+To keep the folder tidy, each measurement writes **one autosave file that is overwritten by the next one**.
+It is there to recover data after a crash or a forgotten save. At the end of a sweep the program offers to
+save it under a new name (also available any time with the **Save CSV as…** buttons).
+
+| Autosave (overwritten) | Saved copy (your choice of name) |
+|---|---|
+| `last_sweep.csv` — Y-factor sweep, one line per hot/cold acquisition | `sweep_<date>.csv`, Excel export `sweep_<date>.xlsx` |
+| `last_Pf.csv` — last VCO P(f) run | `Pf_<label>_<date>.csv`, or all runs with **Save all runs CSV…** |
+| | `live_<date>.csv/.png` — live monitor (**Save** button) |
 
 ---
 

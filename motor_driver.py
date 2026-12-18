@@ -73,11 +73,14 @@ class Motor(MotorSwitch):
         return self.gap(P_VMAX), self.gap(P_AMAX)
 
     # ---------------------------------------------------------------- MotorSwitch API
-    def connect(self):
+    def connect(self, vmax=None, amax=None):
+        """Open the port and apply the user's speed / acceleration immediately."""
         self.ser = serial.Serial(self.port, self.baud, timeout=1)
         time.sleep(0.5)
         res = self.gap(P_USTEP)                 # 0..8 -> 1..256 microsteps
         self.usteps = 2 ** res
+        if vmax is not None and amax is not None:
+            self.set_speed(vmax, amax)          # module uses the GUI settings from the first move
         pos = self.gap(P_ACTUAL)
         self.state = self.state_from_position()   # from the module's counter (valid only if not power-cycled)
         return f"{self.name} on {self.port}, {self.usteps} usteps, pos = {pos} usteps ({self.state})"

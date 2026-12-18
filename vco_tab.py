@@ -12,6 +12,7 @@ import rfchain_core as core
 import vco_driver as vd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+LAST_PF = "last_Pf.csv"         # autosave of the current/last P(f) run, overwritten each run
 OUTPUTS = ["RF8 (VCO, 4-8 GHz)", "RF16 (x2, 8-16 GHz)", "RF32 (x4, 16-32 GHz)", "RFAUX8 (4-8 GHz)"]
 POWERS = [-4, -1, 2, 5]   # dBm, ADF4371 RF8 output power settings
 
@@ -137,7 +138,7 @@ class VcoTab(QWidget):
         left.addWidget(g)
         self.cable = None          # (f_GHz array, loss_dB array), loss counted positive
 
-        h = QHBoxLayout(); self.b_save = QPushButton("Save CSV…"); self.b_clear = QPushButton("Clear runs")
+        h = QHBoxLayout(); self.b_save = QPushButton("Save all runs CSV…"); self.b_clear = QPushButton("Clear runs")
         h.addWidget(self.b_save); h.addWidget(self.b_clear); left.addLayout(h); left.addStretch()
 
         # right: plot / table / console
@@ -279,8 +280,9 @@ class VcoTab(QWidget):
         curve = self.plot.plot([], [], pen=pg.mkPen(col, width=2), symbol="o", symbolSize=5,
                                symbolBrush=col, symbolPen=None, name=label)
         self.runs.append(dict(label=label, f=[], p=[], s=[], lock=[], loss=[], curve=curve))
-        self.csv_path = os.path.join(HERE, f"Pf_{core.now().replace(':', '-')}.csv")
-        self.log(f"Sweep '{label}': {len(freqs)} points {f0:g}-{f1:g} GHz, autosave {os.path.basename(self.csv_path)}")
+        self.csv_path = os.path.join(HERE, LAST_PF)          # overwritten at each run (crash recovery)
+        if os.path.exists(self.csv_path): os.remove(self.csv_path)
+        self.log(f"Sweep '{label}': {len(freqs)} points {f0:g}-{f1:g} GHz, autosave {LAST_PF} (overwritten next run)")
         if m.mon: m.mon.paused = True
         self.pbar.setRange(0, len(freqs)); self.pbar.setValue(0)
         self.sweep = SweepThread(m.meter, self.vco, freqs, self.nread.value(), self.dt.value(),
@@ -328,6 +330,18 @@ class VcoTab(QWidget):
         self.step.setText("Sweep finished ✓" if not self.sweep._stop else "Sweep stopped")
         if self.vco: self.set_led("on")
         self.log(self.step.text())
+        if self.runs and self.runs[-1]["f"] and QMessageBox.question(
+                self, "P(f) sweep", f"{self.step.text()}. Save this run's CSV under a new name?\n"
+                                    f"(otherwise it stays in {LAST_PF} until the next run)") == QMessageBox.Yes:
+            self.save_last_run()
+
+    def save_last_run(self):
+        label = self.runs[-1]["label"].replace(" ", "_")
+        out, _ = QFileDialog.getSaveFileName(self, "Save P(f) run",
+                                             os.path.join(HERE, f"Pf_{label}_{core.now()[:16].replace(':', '')}.csv"), "CSV (*.csv)")
+        if not out: return
+        import shutil; shutil.copyfile(self.csv_path, out)
+        self.log(f"Run saved → {out}")
 
     def stop(self):
         if self.busy(): self.sweep.stop(); self.log("Stop requested")

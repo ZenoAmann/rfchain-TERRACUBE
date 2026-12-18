@@ -25,6 +25,7 @@ import vco_tab
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "RF_chain_Yfactor.xlsx")
+LAST_SWEEP = "last_sweep.csv"   # autosave of the current/last Y-factor sweep, overwritten each sweep
 
 
 class Worker(QThread):
@@ -283,7 +284,8 @@ class Main(QMainWindow):
         left.addWidget(g)
 
         h = QHBoxLayout(); self.b_del = QPushButton("Delete selected rows"); self.b_xlsx = QPushButton("Export Excel…")
-        h.addWidget(self.b_del); h.addWidget(self.b_xlsx); left.addLayout(h)
+        self.b_csv = QPushButton("Save CSV as…")
+        h.addWidget(self.b_del); h.addWidget(self.b_csv); h.addWidget(self.b_xlsx); left.addLayout(h)
         left.addStretch()
 
         # right side: live monitor + sweep plot + table + log
@@ -332,6 +334,7 @@ class Main(QMainWindow):
         self.b_acq.clicked.connect(self.acquire); self.b_stop.clicked.connect(self.stop)
         self.b_redo.clicked.connect(self.redo_hot); self.b_skip.clicked.connect(self.skip_freq)
         self.b_del.clicked.connect(self.delete_rows); self.b_xlsx.clicked.connect(self.export)
+        self.b_csv.clicked.connect(self.save_csv_as)
         QShortcut(QKeySequence(Qt.Key_Space), self, activated=self._space)
         self.auto.toggled.connect(self._refresh_step)
 
@@ -444,7 +447,7 @@ class Main(QMainWindow):
         self.vco_tab.load_settings(s)
         self.mot_settle.setValue(float(s.value("msettle", 1.0))); self.pause_f.setChecked(s.value("pausef", "true") == "true")
 
-    def closeEvent(self, e):
+    def save_settings(self):
         s = self.st
         for k, v in dict(mode=self.mode.currentIndex(), addr=self.addr.text(), backend=self.backend.currentText(),
                          ch=self.ch.currentIndex(), f0=self.f0.value(), f1=self.f1.value(), df=self.df.value(),
@@ -457,7 +460,11 @@ class Main(QMainWindow):
                          msteps=self.mot_steps.value(), mgear=self.mot_gear.value(), mvmax=self.mot_vmax.value(),
                          mamax=self.mot_amax.value(), mjog=self.mot_jog.value(), auto=str(self.auto.isChecked()).lower()).items():
             s.setValue(k, v)
-        self.vco_tab.save_settings(s); self.vco_tab.shutdown()
+        self.vco_tab.save_settings(s)
+        s.sync()
+
+    def closeEvent(self, e):
+        self.save_settings(); self.vco_tab.shutdown()
         if self.worker and self.worker.isRunning(): self.worker.stop(); self.worker.wait(3000)
         if self.mon: self.mon.stop()
         if self.motor:
@@ -523,8 +530,10 @@ class Main(QMainWindow):
         if self.acqs and QMessageBox.question(self, "Reset", "Clear current data table?") == QMessageBox.Yes:
             self.acqs.clear(); self.table.setRowCount(0); self.plot.update_data([])
         self.i_f, self.rep, self.phase, self.hot = 0, 1, "hot", None
-        self.csv_path = os.path.join(HERE, f"sweep_{core.now().replace(':', '-')}.csv")
-        self.msg(f"Sweep: {len(self.freqs)} freqs × {self.nrep.value()} reps. Autosave → {os.path.basename(self.csv_path)}")
+        # one autosave file, overwritten at each new sweep (crash recovery); 'Save CSV as…' keeps a copy
+        self.csv_path = os.path.join(HERE, LAST_SWEEP)
+        if os.path.exists(self.csv_path): os.remove(self.csv_path)
+        self.msg(f"Sweep: {len(self.freqs)} freqs × {self.nrep.value()} reps. Autosave → {LAST_SWEEP} (overwritten next sweep)")
         self._apply_freq(); self._refresh_step()
 
     def _cur_f(self): return self.freqs[self.i_f] if self.i_f < len(self.freqs) else None
@@ -603,12 +612,14 @@ class Main(QMainWindow):
         a = core.Acq(f, self.rep, self.hot[0], self.hot[1], m, s, self.th.value(), self.tc.value(), core.now())
         self.acqs.append(a); self._add_row(a)
         self.msg(f"{f:g} GHz rep{self.rep} COLD = {m:.3f} dBm → Y = {a.y_db:.3f} dB, T_rx = {a.trx:.1f} K")
-        try: core.append_csv(self.csv_path or os.path.join(HERE, "sweep_autosave.csv"), a)
+        try: core.append_csv(self.csv_path or os.path.join(HERE, LAST_SWEEP), a)
         except Exception as e: self.msg(f"CSV error: {e}")
         self.plot.update_data(self.acqs)
         self.phase, self.hot = "hot", None
         if self.rep < self.nrep.value(): self.rep += 1
-        else: self._next_freq()
+        else:
+            self._next_freq()
+            if self._cur_f() is None: QTimer.singleShot(300, self.offer_save_csv)   # sweep complete
 
     def _next_freq(self):
         self.i_f += 1; self.rep = 1; self.phase = "hot"; self.hot = None; self._freq_changed = True
@@ -648,16 +659,16 @@ class Main(QMainWindow):
                 m = motor_driver.Motor(self.mot_port.currentText().strip(), int(self.mot_baud.currentText()),
                                        self.mot_addr.value(), self.mot_steps.value(), self.mot_gear.value())
             m.angle = self.mot_angle.value()
-            ident = m.connect()
+            ident = m.connect(self.mot_vmax.value(), self.mot_amax.value())   # user speed/accel applied at once
         except Exception as e:
             self.set_led("mot", "error", str(e)); self.mlog(f"CONNECTION FAILED: {type(e).__name__}: {e}")
             if isinstance(e, ModuleNotFoundError): self.mlog("-> install it in the env: conda install pyserial")
             return
         self.motor = m; self.b_mconn.setText("Disconnect"); self.mot_id.setText(ident)
         self.set_led("mot", "on", ident); self.mlog(f"Connected: {ident}")
-        if hasattr(m, "get_speed"):
-            try: v, a = m.get_speed(); self.mot_vmax.setValue(v); self.mot_amax.setValue(a)
-            except Exception as e: self.mlog(f"Read speed: {e}")
+        self.mlog(f"Settings applied: speed {self.mot_vmax.value()}, accel {self.mot_amax.value()}, "
+                  f"angle {self.mot_angle.value():g}°, settle {self.mot_settle.value():g} s")
+        self.save_settings()                                   # remembered for the next session
         self.read_position()
         if self.motor.state == "unknown":
             QMessageBox.warning(self, "Motor", "Mirror position unknown: place it on HOT (or COLD) and press 'Set as HOT/COLD'.")
@@ -791,6 +802,21 @@ class Main(QMainWindow):
         rows = sorted({i.row() for i in self.table.selectedIndexes()}, reverse=True)
         for r in rows: self.table.removeRow(r); del self.acqs[r]
         self.plot.update_data(self.acqs)
+
+    def offer_save_csv(self):
+        if QMessageBox.question(self, "Sweep finished",
+                                f"Sweep finished. Save the CSV under a new name?\n"
+                                f"(otherwise it stays in {LAST_SWEEP} until the next sweep)") == QMessageBox.Yes:
+            self.save_csv_as()
+
+    def save_csv_as(self):
+        src = self.csv_path or os.path.join(HERE, LAST_SWEEP)
+        if not os.path.exists(src): self.msg("No sweep data to save yet."); return
+        out, _ = QFileDialog.getSaveFileName(self, "Save sweep CSV",
+                                             os.path.join(HERE, f"sweep_{core.now()[:16].replace(':', '')}.csv"), "CSV (*.csv)")
+        if not out: return
+        import shutil; shutil.copyfile(src, out)
+        self.msg(f"CSV saved → {out}")
 
     def export(self):
         if not self.acqs: return

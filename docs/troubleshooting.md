@@ -7,6 +7,7 @@ All messages appear in the log (Acquisition tab) and in the console of the Motor
 |---|---|
 | `VI_ERROR_LIBRARY_NFOUND` | VISA library not loaded: restart the terminal / reboot after installing IO Libraries, or choose Backend `C:\Windows\System32\agvisa32.dll` |
 | Meter not found by **List VISA** | Check it in Keysight Connection Expert; paste the full VISA address in Mode `USB / VISA string` |
+| Message *"pyusb is not installed"* / *"Please install PyUSB"* | Comes from Backend `@py`. For USB, use Backend **default VISA** with Keysight IO Libraries installed. To remove the message: double-click `install.bat` again (installs pyusb) |
 | LAN `*IDN?` timeout | Try Mode `LAN (socket 5025)`; check IP / subnet / firewall with `ping` and the meter web page |
 | Excel export fails | The file is open in Excel: close it or choose another name (the CSV autosave is always written) |
 
